@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job Finder Agent – Sandeep</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Job Finder">
 <style>
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f6f7f9; color: #1d2430; }
   main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
@@ -22,14 +28,23 @@
   .missing { font-size: 12px; color: #8a5a00; margin-top: 4px; }
   .actions { display: grid; gap: 6px; justify-items: end; }
   .btn { background: #1f3a5f; color: #fff; border-radius: 8px; padding: 8px 14px; font-size: 14px; text-decoration: none; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #install { display: none; background: #1f8a4c; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
+  #offline { display: none; background: #fff4d6; color: #7a5600; padding: 8px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px; }
   .msg { background: #fdecec; color: #a12121; padding: 12px; border-radius: 8px; }
   @media (max-width: 640px) { .job { grid-template-columns: 52px 1fr; } .actions { grid-column: 1 / -1; justify-items: start; grid-auto-flow: column; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Job Finder Agent</h1>
-  <p class="sub" id="sub">.NET + Agentic AI roles matched to my skills</p>
+  <div class="top">
+    <div>
+      <h1>Job Finder Agent</h1>
+      <p class="sub" id="sub">.NET + Agentic AI roles matched to my skills</p>
+    </div>
+    <button id="install">Install app</button>
+  </div>
+  <div id="offline">You're offline – showing the last saved job list.</div>
 
   <div class="bar">
     <label>Min score: <b id="minv">50</b> <input type="range" id="min" min="0" max="100" step="5" value="50"></label>
@@ -83,6 +98,25 @@ $("list").addEventListener("change", (e) => {
   if (e.target.tagName === "SELECT") { status[e.target.dataset.id] = e.target.value; save(); render(); }
 });
 ["min", "q", "hide"].forEach((id) => $(id).addEventListener("input", render));
+
+// ---- PWA: offline banner, install button, service worker ----
+function netState() { $("offline").style.display = navigator.onLine ? "none" : "block"; }
+addEventListener("online", netState); addEventListener("offline", netState); netState();
+
+let installEvt = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; $("install").style.display = "inline-block"; });
+$("install").addEventListener("click", async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  await installEvt.userChoice;
+  installEvt = null;
+  $("install").style.display = "none";
+});
+addEventListener("appinstalled", () => { $("install").style.display = "none"; });
+
+if ("serviceWorker" in navigator) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
 
 fetch("jobs.json", { cache: "no-store" })
   .then((r) => { if (!r.ok) throw new Error(); return r.json(); })

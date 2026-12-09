@@ -44,7 +44,7 @@ export function keywordScore(job) {
 
 // Optional: ask an LLM (OpenAI-compatible API, e.g. Groq or OpenAI) to re-score the top jobs
 export async function llmScore(job) {
-  const key = process.env.LLM_API_KEY;
+  const key = process.env.GROQ_API_KEY || process.env.LLM_API_KEY;
   if (!key) return null;
   const base = process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1";
   const model = process.env.LLM_MODEL || "llama-3.1-8b-instant";

@@ -1,20 +1,30 @@
 // YOUR SKILL PROFILE – edit these lists to change what the agent looks for.
 
 export const profile = {
-  // Searches sent to the job API (one search per line)
-  searches: [
-    ".NET Technical Lead",
-    "Senior .NET Developer",
-    ".NET Core Python",
-    "Generative AI Developer",
-    "LangChain",
+  // ---- FREE JOB SOURCES ----
+
+  // 1. Groq web search (uses your one free Groq key) – each line = 1 search per day
+  aiSearches: [
+    ".NET Core Technical Lead jobs in Hyderabad posted in the last 7 days",
+    "Senior .NET developer with GenAI or LangChain jobs in Bangalore posted in the last 7 days",
+    "Generative AI engineer LangChain LangGraph Python jobs in India for 12+ years experience posted this week",
+    "BFSI bank .NET Core lead developer jobs Hyderabad or Bangalore posted this week",
   ],
 
-  // Cities to search in India (add "" to search all India; each extra city = more API calls)
-  locations: ["Hyderabad", "Bangalore"],
+  // 2. Remotive (free, no key, nothing to set up) – remote jobs open to India / worldwide
+  remotiveSearches: [".net", "langchain", "generative ai"],
+
+  // 3. Company career pages (free, no key). Add companies you want to watch.
+  //    Greenhouse: careers URL boards.greenhouse.io/<token>  → add "<token>"
+  //    Lever:      careers URL jobs.lever.co/<token>         → add "<token>"
+  greenhouseCompanies: [],
+  leverCompanies: [],
+
+  // Keep jobs whose location contains one of these (for remote / company sources)
+  allowedLocations: ["india", "hyderabad", "bangalore", "bengaluru", "remote", "anywhere", "worldwide", "asia", "apac"],
 
   // Only jobs posted in the last N days
-  maxDaysOld: 14,
+  maxDaysOld: 21,
 
   // Skill groups and points per match
   coreSkills: [".net", "c#", "asp.net", "web api", "sql server", "entity framework", "python", "fastapi", "microservices"],
