@@ -37,6 +37,7 @@
   "remotive_searches": [".net", "langchain"],
   "remote_allowed_locations": ["india", "worldwide", "anywhere", "asia", "apac"],
 
+  "searches_per_run": 2,
   "keep_days": 30,
   "max_ai_scores_per_run": 30,
   "max_cover_letters_per_run": 8,
