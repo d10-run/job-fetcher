@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Finder Agent – Sandeep</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f6f7f9; color: #1d2430; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+  h1 { margin: 0; font-size: 24px; }
+  .sub { margin: 4px 0 0; color: #5b6576; font-size: 14px; }
+  .bar { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin: 20px 0; background: #fff; padding: 12px; border-radius: 10px; border: 1px solid #e3e6eb; }
+  .bar label { font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  input[type=text], select { border: 1px solid #cfd4dc; border-radius: 8px; padding: 6px 8px; font-size: 14px; }
+  #q { flex: 1; min-width: 200px; }
+  .count { font-size: 14px; color: #5b6576; }
+  .job { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px; padding: 14px; display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: start; margin-bottom: 10px; }
+  .score { color: #fff; border-radius: 10px; font-weight: 700; font-size: 20px; height: 56px; display: flex; align-items: center; justify-content: center; }
+  .title { font-weight: 600; font-size: 16px; color: #1f3a5f; text-decoration: none; }
+  .meta { font-size: 14px; color: #3c4657; margin-top: 2px; }
+  .reason { font-size: 13px; margin-top: 6px; }
+  .missing { font-size: 12px; color: #8a5a00; margin-top: 4px; }
+  .actions { display: grid; gap: 6px; justify-items: end; }
+  .btn { background: #1f3a5f; color: #fff; border-radius: 8px; padding: 8px 14px; font-size: 14px; text-decoration: none; }
+  .msg { background: #fdecec; color: #a12121; padding: 12px; border-radius: 8px; }
+  @media (max-width: 640px) { .job { grid-template-columns: 52px 1fr; } .actions { grid-column: 1 / -1; justify-items: start; grid-auto-flow: column; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Job Finder Agent</h1>
+  <p class="sub" id="sub">.NET + Agentic AI roles matched to my skills</p>
+
+  <div class="bar">
+    <label>Min score: <b id="minv">50</b> <input type="range" id="min" min="0" max="100" step="5" value="50"></label>
+    <input type="text" id="q" placeholder="Search title, company, city…">
+    <label><input type="checkbox" id="hide"> Hide applied/rejected</label>
+    <span class="count" id="count"></span>
+  </div>
+
+  <div id="list">Loading jobs…</div>
+</main>
+
+<script>
+const STATUSES = ["New", "Shortlisted", "Applied", "Interview", "Rejected"];
+let data = null;
+let status = {};
+try { status = JSON.parse(localStorage.getItem("jobStatus") || "{}"); } catch (e) {}
+function save() { try { localStorage.setItem("jobStatus", JSON.stringify(status)); } catch (e) {} }
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const color = (s) => (s >= 75 ? "#1f8a4c" : s >= 60 ? "#c98a00" : "#7a8394");
+const $ = (id) => document.getElementById(id);
+
+function render() {
+  const min = +$("min").value, q = $("q").value.toLowerCase(), hide = $("hide").checked;
+  $("minv").textContent = min;
+  const jobs = data.jobs.filter((j) => {
+    const st = status[j.id] || "New";
+    return j.score >= min
+      && (!q || `${j.title} ${j.company} ${j.location}`.toLowerCase().includes(q))
+      && !(hide && (st === "Applied" || st === "Rejected"));
+  });
+  const applied = Object.values(status).filter((s) => s === "Applied" || s === "Interview").length;
+  $("count").innerHTML = `Showing <b>${jobs.length}</b> · Applied <b>${applied}</b>`;
+  $("list").innerHTML = jobs.length ? jobs.map((j) => `
+    <article class="job">
+      <div class="score" style="background:${color(j.score)}">${j.score}</div>
+      <div>
+        <a class="title" href="${esc(j.url)}" target="_blank" rel="noreferrer">${esc(j.title)}</a>
+        <div class="meta">${esc(j.company)} · ${esc(j.location)}${j.salary ? " · " + esc(j.salary) : ""} · ${new Date(j.posted).toLocaleDateString()}</div>
+        <div class="reason">${j.ai ? "AI: " : ""}${esc(j.reason)}</div>
+        ${j.missing && j.missing.length ? `<div class="missing">Missing: ${esc(j.missing.join(", "))}</div>` : ""}
+      </div>
+      <div class="actions">
+        <a class="btn" href="${esc(j.url)}" target="_blank" rel="noreferrer">Apply</a>
+        <select data-id="${esc(j.id)}">${STATUSES.map((s) => `<option${(status[j.id] || "New") === s ? " selected" : ""}>${s}</option>`).join("")}</select>
+      </div>
+    </article>`).join("") : "<p>No jobs match these filters. Lower the minimum score.</p>";
+}
+
+$("list").addEventListener("change", (e) => {
+  if (e.target.tagName === "SELECT") { status[e.target.dataset.id] = e.target.value; save(); render(); }
+});
+["min", "q", "hide"].forEach((id) => $(id).addEventListener("input", render));
+
+fetch("jobs.json", { cache: "no-store" })
+  .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+  .then((json) => {
+    data = json;
+    $("sub").textContent = `.NET + Agentic AI roles matched to my skills · ${json.total} jobs scanned · ${json.aiEnabled ? "AI scoring on" : "keyword scoring"} · updated ${new Date(json.fetchedAt).toLocaleString()}`;
+    render();
+  })
+  .catch(() => { $("list").innerHTML = '<p class="msg">No job data yet. Go to the repo’s Actions tab → “Find jobs daily” → Run workflow.</p>'; });
+</script>
+</body>
+</html>
