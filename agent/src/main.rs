@@ -245,13 +245,35 @@ struct Groq {
     http: reqwest::Client,
     key: String,
     base: String,
+    search_model: String,
+    score_model: String,
+    letter_model: String,
 }
 
 impl Groq {
-    async fn chat(&self, model: &str, messages: Value, json_mode: bool) -> Result<String> {
+    /// Models this key can use right now (so retired models never break the agent)
+    async fn available_models(&self) -> Vec<String> {
+        let res = self
+            .http
+            .get(format!("{}/models", self.base))
+            .bearer_auth(&self.key)
+            .timeout(StdDuration::from_secs(30))
+            .send()
+            .await;
+        let Ok(res) = res else { return vec![] };
+        let Ok(v) = res.json::<Value>().await else { return vec![] };
+        v["data"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect())
+            .unwrap_or_default()
+    }
+
+    async fn chat(&self, model: &str, messages: Value, extra: Value) -> Result<String> {
         let mut body = json!({ "model": model, "temperature": 0.2, "messages": messages });
-        if json_mode {
-            body["response_format"] = json!({ "type": "json_object" });
+        if let (Some(b), Some(e)) = (body.as_object_mut(), extra.as_object()) {
+            for (k, v) in e {
+                b.insert(k.clone(), v.clone());
+            }
         }
         for attempt in 0..2 {
             let res = self
@@ -289,7 +311,13 @@ async fn pause() {
 // ---------------- Sources ----------------
 
 async fn groq_search(g: &Groq, query: &str) -> Result<Vec<Job>> {
-    let model = env("SEARCH_MODEL").unwrap_or_else(|| "groq/compound".into());
+    let model = g.search_model.clone();
+    // gpt-oss models search with Groq's built-in browser_search tool; compound models search on their own
+    let extra = if model.starts_with("openai/gpt-oss") {
+        json!({ "tools": [{ "type": "browser_search" }], "tool_choice": "required", "reasoning_effort": "medium", "max_completion_tokens": 6000 })
+    } else {
+        json!({})
+    };
     let system = "You find real, currently open job postings using web search. Only include jobs you actually found in the search results, \
 with the exact URL of the job posting. Never invent jobs, links or emails. \
 Reply ONLY with JSON: {\"jobs\":[{\"title\":\"\",\"company\":\"\",\"location\":\"\",\"url\":\"\",\"posted\":\"YYYY-MM-DD or empty\",\
@@ -297,7 +325,7 @@ Reply ONLY with JSON: {\"jobs\":[{\"title\":\"\",\"company\":\"\",\"location\":\
 \"summary\":\"required skills, tech stack, years of experience and domain mentioned in the posting\"}]}";
     let user = format!("Search the web and list up to 15 open job postings for: {query}");
     let reply = g
-        .chat(&model, json!([{"role":"system","content":system},{"role":"user","content":user}]), false)
+        .chat(&model, json!([{"role":"system","content":system},{"role":"user","content":user}]), extra)
         .await?;
     let v = parse_json_loose(&reply).ok_or_else(|| anyhow!("no JSON in search reply"))?;
     let mut out = vec![];
@@ -375,13 +403,13 @@ async fn link_alive(http: &reqwest::Client, url: &str) -> bool {
 }
 
 async fn ai_score(g: &Groq, p: &Profile, j: &mut Job) {
-    let model = env("SCORE_MODEL").unwrap_or_else(|| "llama-3.1-8b-instant".into());
+    let model = g.score_model.clone();
     let prompt = format!(
         "You are a recruiter. Score how well this job fits the candidate (0-100).\nCandidate: {}\nJob title: {}\nCompany: {}\nLocation: {}\nDetails: {}\n\
 Reply ONLY with JSON: {{\"score\": number, \"reason\": \"one short sentence\", \"missing\": [\"skill\", \"skill\"]}}",
         p.summary, j.title, j.company, j.location, j.summary.chars().take(1500).collect::<String>()
     );
-    match g.chat(&model, json!([{"role":"user","content":prompt}]), true).await {
+    match g.chat(&model, json!([{"role":"user","content":prompt}]), json!({"reasoning_effort": "low", "max_completion_tokens": 1500})).await {
         Ok(reply) => {
             if let Some(v) = parse_json_loose(&reply) {
                 if let Some(s) = v["score"].as_f64() {
@@ -414,11 +442,12 @@ Reply ONLY with JSON: {{\"subject\": \"email subject line\", \"letter\": \"the e
         location = j.location,
         details = j.summary.chars().take(1200).collect::<String>()
     );
-    for model in [
-        env("LETTER_MODEL").unwrap_or_else(|| "llama-3.3-70b-versatile".into()),
-        "llama-3.1-8b-instant".to_string(),
-    ] {
-        match g.chat(&model, json!([{"role":"user","content":prompt}]), true).await {
+    let mut models = vec![g.letter_model.clone()];
+    if g.score_model != g.letter_model {
+        models.push(g.score_model.clone());
+    }
+    for model in models {
+        match g.chat(&model, json!([{"role":"user","content":prompt}]), json!({"reasoning_effort": "low", "max_completion_tokens": 2000})).await {
             Ok(reply) => {
                 if let Some(v) = parse_json_loose(&reply) {
                     let letter = v["letter"].as_str().unwrap_or("").trim().to_string();
@@ -481,11 +510,35 @@ async fn main() -> Result<()> {
 
     // 2. Find jobs
     let key = env("GROQ_API_KEY").or_else(|| env("LLM_API_KEY"));
-    let groq = key.map(|key| Groq {
+    let mut groq = key.map(|key| Groq {
         http: http.clone(),
         key,
         base: env("GROQ_BASE").unwrap_or_else(|| "https://api.groq.com/openai/v1".into()),
+        search_model: String::new(),
+        score_model: String::new(),
+        letter_model: String::new(),
     });
+    if let Some(g) = groq.as_mut() {
+        let models = g.available_models().await;
+        println!("Groq models available to your key: {}", models.join(", "));
+        let pick = |wanted: &[&str], fallback: &str| -> String {
+            wanted
+                .iter()
+                .find(|w| models.iter().any(|m| m == *w))
+                .map(|w| w.to_string())
+                .unwrap_or_else(|| fallback.to_string())
+        };
+        g.search_model = env("SEARCH_MODEL").unwrap_or_else(|| {
+            pick(&["openai/gpt-oss-120b", "openai/gpt-oss-20b", "groq/compound", "groq/compound-mini"], "openai/gpt-oss-120b")
+        });
+        g.score_model = env("SCORE_MODEL").unwrap_or_else(|| {
+            pick(&["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.6-27b", "llama-3.1-8b-instant"], "openai/gpt-oss-20b")
+        });
+        g.letter_model = env("LETTER_MODEL").unwrap_or_else(|| {
+            pick(&["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.6-27b", "llama-3.3-70b-versatile"], "openai/gpt-oss-120b")
+        });
+        println!("Using: search={}, score={}, letters={}", g.search_model, g.score_model, g.letter_model);
+    }
 
     let mut found: Vec<Job> = vec![];
     if let Some(g) = &groq {
