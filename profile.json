@@ -79,7 +79,10 @@
     "temporal",
     "databricks",
     "dbt",
-    "airflow"
+    "airflow",
+    "computer vision",
+    "ocr",
+    "pytorch"
   ],
 
   "ai_skills": [
@@ -145,7 +148,9 @@
     "rag engineer",
     "research engineer",
     "multimodal ai engineer",
-    "software engineer ai"
+    "software engineer ai",
+    "data scientist",
+    "ml engineer"
   ],
 
   "good_locations": [
