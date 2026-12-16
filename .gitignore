@@ -1,2 +1,4 @@
 agent/target/
 site/jobs.json
+site/auth-config.js
+.DS_Store

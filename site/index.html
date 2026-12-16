@@ -24,6 +24,16 @@
   .green { background:var(--green); color:#fff; border-color:var(--green); }
   #install { display:none; }
   #offline { display:none; background:#fff4d6; color:#7a5600; padding:8px 12px; border-radius:8px; font-size:13px; margin-top:12px; }
+  #auth { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+  #auth .panel { width:min(380px,100%); }
+  #auth h2 { margin:0 0 6px; }
+  #auth p { color:var(--muted); font-size:13px; margin:0 0 16px; }
+  #auth label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  #auth input { width:100%; border:1px solid #cfd4dc; border-radius:8px; padding:9px; font:inherit; }
+  #auth button { margin-top:16px; width:100%; justify-content:center; }
+  #authError { color:var(--red); font-size:13px; min-height:18px; margin-top:10px; }
+  body:not(.authenticated) main { display:none; }
+  body.authenticated #auth { display:none; }
 
   .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(122px,1fr)); gap:10px; margin:18px 0; }
   .stat { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; cursor:pointer; }
@@ -87,6 +97,14 @@
 </style>
 </head>
 <body>
+<section id="auth" aria-label="Sign in">
+  <form class="panel" id="authForm">
+    <h2>Job Tracker</h2><p>Sign in to view your private application dashboard.</p>
+    <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="username" required>
+    <label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit">Sign in</button><div id="authError" role="alert"></div>
+  </form>
+</section>
 <main>
   <header>
     <div>
@@ -145,11 +163,16 @@
 </dialog>
 <div class="toast" id="toast"></div>
 
+<script src="auth-config.js"></script>
 <script>
-const STATUSES = ["New", "Shortlisted", "Applied", "Interview", "Offer", "Rejected", "Not interested"];
+const AUTH_CONFIG = window.AUTH_CONFIG || {};
+const authForm = document.getElementById("authForm");
+authForm.addEventListener("submit", (e) => { e.preventDefault(); const email = document.getElementById("authEmail").value; const password = document.getElementById("authPassword").value; const ok = email.trim().toLowerCase() === String(AUTH_CONFIG.email || "").trim().toLowerCase() && password === String(AUTH_CONFIG.password || ""); if (!ok) { document.getElementById("authError").textContent = "Invalid email or password"; return; } sessionStorage.setItem("job-tracker-auth", "1"); document.body.classList.add("authenticated"); loadJobs(); });
+if (sessionStorage.getItem("job-tracker-auth") === "1") document.body.classList.add("authenticated");
+const STATUSES = ["New", "Shortlisted", "Applied", "Interview", "Offer", "Rejected", "Application closed", "Not interested"];
 const TABS = [
   ["todo", "To apply"], ["newtoday", "New today"], ["Shortlisted", "Shortlisted"], ["Applied", "Applied"],
-  ["Interview", "Interview"], ["Offer", "Offer"], ["Rejected", "Rejected"], ["all", "All"],
+  ["Interview", "Interview"], ["Offer", "Offer"], ["Rejected", "Rejected"], ["Application closed", "Application closed"], ["all", "All"],
 ];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
@@ -188,6 +211,7 @@ function renderStats() {
     ["Interview", "Interviews", tcount((t) => t.s === "Interview"), "#7c3aed"],
     ["Offer", "Offers", tcount((t) => t.s === "Offer"), "#0e7490"],
     ["Rejected", "Rejected", tcount((t) => t.s === "Rejected"), "var(--red)"],
+    ["Application closed", "Applications closed", tcount((t) => t.s === "Application closed"), "#6b7280"],
   ];
   $("stats").innerHTML = items.map(([t, l, n, c]) => `<div class="stat" data-tab="${t}"><div class="n" style="color:${c}">${n}</div><div class="l">${l}</div></div>`).join("");
 }
@@ -313,7 +337,7 @@ $("install").onclick = async () => { if (!installEvt) return; installEvt.prompt(
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 
 // ---------- Load ----------
-fetch("jobs.json", { cache: "no-store" })
+function loadJobs() { fetch("jobs.json", { cache: "no-store" })
   .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
   .then((d) => {
     data = d;
@@ -321,7 +345,8 @@ fetch("jobs.json", { cache: "no-store" })
     $("sub").textContent = `Updated ${upd} IST · auto-updates at ${(d.next_runs_ist || []).join(", ")} · ${d.ai_enabled ? "AI scoring + cover letters on" : "add GROQ_API_KEY for AI"}`;
     renderAll();
   })
-  .catch(() => { $("list").innerHTML = '<div class="empty">No job data yet. In GitHub: Actions → “Job Agent” → Run workflow.</div>'; renderAll(); });
+  .catch(() => { $("list").innerHTML = '<div class="empty">No job data yet. In GitHub: Actions → “Job Agent” → Run workflow.</div>'; renderAll(); }); }
+if (document.body.classList.contains("authenticated")) loadJobs();
 </script>
 </body>
 </html>

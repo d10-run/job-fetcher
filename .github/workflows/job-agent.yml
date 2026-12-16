@@ -51,6 +51,14 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
 
+      - name: Configure dashboard authentication
+        run: |
+          jq -nr --arg email "$DASHBOARD_EMAIL" --arg password "$DASHBOARD_PASSWORD" \
+            '"window.AUTH_CONFIG = {email: \($email|tojson), password: \($password|tojson)};"' > site/auth-config.js
+        env:
+          DASHBOARD_EMAIL: ${{ secrets.DASHBOARD_EMAIL }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
