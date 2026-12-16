@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Job Tracker – Sandeep Miriyala</title>
+<title>Job Fetcher</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1f3a5f">
 <link rel="icon" href="icons/icon-192.png">
@@ -99,7 +99,7 @@
 <body>
 <section id="auth" aria-label="Sign in">
   <form class="panel" id="authForm">
-    <h2>Job Tracker</h2><p>Sign in to view your private application dashboard.</p>
+    <h2>Job Fetcher</h2><p>Sign in to view your private application dashboard.</p>
     <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="username" required>
     <label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" required>
     <button class="primary" type="submit">Sign in</button><div id="authError" role="alert"></div>
@@ -108,8 +108,7 @@
 <main>
   <header>
     <div>
-      <h1>Job Tracker</h1>
-      <p class="sub" id="sub">.NET + Agentic AI roles · Sandeep Miriyala</p>
+      <h1>Job Fetcher</h1>
     </div>
     <div class="hbtns">
       <button id="install" class="green">Install app</button>
@@ -280,7 +279,7 @@ function openLetter(id) {
   $("dTitle").textContent = j.title;
   $("dWho").textContent = `${j.company} · ${j.location} · ${j.source}`;
   $("dEmail").value = e.email ?? j.recruiter_email ?? "";
-  $("dSubject").value = e.subject ?? (j.cover_subject || `Application for ${j.title} – Sandeep Miriyala`);
+  $("dSubject").value = e.subject ?? (j.cover_subject || `Application for ${j.title} – Dilkush Singh`) ?? "";
   $("dLetter").value = e.letter ?? j.cover_letter ?? "";
   $("dApply").href = j.url;
   updateMail();
